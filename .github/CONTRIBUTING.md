@@ -24,7 +24,7 @@ Thanks for contributing to TrovaLibre.
 - Run CMake unit tests in `test/` when available.
 - Search for unintended leftover legacy identifiers before submitting.
 
-## Espanol
+## Español
 
 Gracias por contribuir a TrovaLibre.
 
@@ -32,18 +32,18 @@ Gracias por contribuir a TrovaLibre.
 
 - Mantener compatibilidad funcional salvo cambios documentados.
 - Preservar compatibilidad de EEPROM/RFID al tocar modos y ajustes.
-- Mantener atribucion legal a TonUINO / TonUINO-TNG.
+- Mantener atribución legal a TonUINO / TonUINO-TNG.
 - No eliminar avisos de licencia de terceros.
 
-### Guia de desarrollo
+### Guía de desarrollo
 
-- Usar ingles tecnico claro para identificadores internos.
-- Mantener comentarios concisos; en logica compleja, usar EN + ES.
+- Usar inglés técnico claro para identificadores internos.
+- Mantener comentarios concisos; en lógica compleja, usar EN + ES.
 - Evitar reemplazos masivos ciegos; revisar impacto por archivo.
-- No renombrar APIs externas ni simbolos requeridos por frameworks.
+- No renombrar APIs externas ni símbolos requeridos por frameworks.
 
-### Validacion
+### Validación
 
 - Compilar al menos un objetivo AVR y uno ESP32.
-- Ejecutar los tests CMake de `test/` cuando esten disponibles.
+- Ejecutar los tests CMake de `test/` cuando estén disponibles.
 - Buscar restos de nomenclatura legacy no deseados antes de enviar cambios.

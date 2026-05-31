@@ -6,8 +6,6 @@ TrovaLibre is an adaptation and localization of the TonUINO / TonUINO-TNG open s
 
 TrovaLibre is based on the open source TonUINO / TonUINO-TNG project.
 
-TrovaLibre esta basado en el proyecto de software libre TonUINO / TonUINO-TNG.
-
 ## What Is TrovaLibre
 
 TrovaLibre keeps the proven TonUINO architecture and behavior while rebranding and localizing the project for Spanish-speaking families, makers, and educators.
