@@ -10,6 +10,9 @@ import unicodedata
 from pathlib import Path
 
 
+PREFIX_RE = re.compile(r'^(\d{3})_')
+
+
 def normalize_filename(base_name: str) -> str:
     """Normaliza un nombre: elimina acentos, reemplaza espacios/simbolos por '_'."""
     # Descompone caracteres combinados y elimina marcas diacriticas
@@ -21,6 +24,12 @@ def normalize_filename(base_name: str) -> str:
     return re.sub(r'_+', '_', cleaned).strip('_')
 
 
+def _extract_prefix_num(name: str):
+    """Devuelve el numero de prefijo NNN_ si lo hay, o None."""
+    m = PREFIX_RE.match(name)
+    return int(m.group(1)) if m else None
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Organiza archivos de audio y genera un inventario.",
@@ -30,10 +39,13 @@ def main():
             "  python organiza.py /ruta/a/tarjetaSD --dry-run\n"
             "  python organiza.py /ruta/a/tarjetaSD --no-normalize\n"
             "  python organiza.py /ruta/a/tarjetaSD --index-format csv\n"
+            "  python organiza.py /ruta/a/tarjetaSD --overwrite\n"
             "\n"
             "Notas:\n"
-            "  - Solo se procesan subcarpetas con nombres puramente numericos (ej. 01, 02, 15).\n"
+            "  - Solo se procesan archivos .wav y .mp3 en subcarpetas con nombres numericos (ej. 01, 02, 15).\n"
             "  - Los archivos se ordenan alfabeticamente antes de renombrar.\n"
+            "  - Por defecto los numeros NNN_ no se repiten: si 001 esta ocupado, salta a 002, etc.\n"
+            "  - Con --overwrite se renumera 001, 002, 003... sin comprobar colisiones y sobreescribe.\n"
             "  - Usa python organiza.py --help para ver mas opciones."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter
@@ -58,6 +70,11 @@ def main():
         default="both",
         help="Formato del indice a generar: 'txt', 'csv' o 'both' (por defecto: both)."
     )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="No comprueba colisiones de numero: numera 001, 002, 003... y sobreescribe lo que haya."
+    )
     args = parser.parse_args()
 
     root = Path(args.directorio)
@@ -81,29 +98,55 @@ def main():
 
     index_data = []
 
+    audio_exts = {'.wav', '.mp3'}
+
     for subdir in subdirs:
-        # Filtrar archivos visibles, ignorando archivos ocultos (.DS_Store, Thumbs.db, etc.)
+        # Solo archivos de audio (.wav, .mp3), ignorando ocultos (.DS_Store, Thumbs.db, etc.)
         files = sorted(
-            [f for f in subdir.iterdir() if f.is_file() and not f.name.startswith('.')],
+            [
+                f for f in subdir.iterdir()
+                if f.is_file()
+                and not f.name.startswith('.')
+                and f.suffix.lower() in audio_exts
+            ],
             key=lambda p: p.name.lower()
         )
         if not files:
-            print(f"  [INFO] Carpeta '{subdir.name}' esta vacia. Se omite.")
+            print(f"  [INFO] Carpeta '{subdir.name}' no contiene archivos de audio. Se omite.")
             continue
 
         print(f"\nCarpeta: {subdir.name}")
         file_records = []
         counter = 1
 
+        # Prefijos numericos NNN_ ya ocupados por audios en la carpeta.
+        # Se libera el del origen y se anade el destino tras cada renombrado.
+        claimed_prefixes = {
+            p for p in (_extract_prefix_num(f.name) for f in files) if p is not None
+        }
+
         for file in files:
             ext = file.suffix
-            base = file.stem
+            source_prefix = _extract_prefix_num(file.name)
+            # Si el archivo ya tiene prefijo NNN_, lo eliminamos para no acumularlo.
+            base = file.stem[4:] if source_prefix is not None else file.stem
             norm_base = base if args.no_normalize else normalize_filename(base)
+
+            if not args.overwrite:
+                # Avanza al siguiente numero libre. El prefijo del propio archivo no bloquea.
+                while counter in claimed_prefixes and counter != source_prefix:
+                    counter += 1
+
             new_name = f"{counter:03d}_{norm_base}{ext}"
             new_path = subdir / new_name
 
-            # Evitar sobrescribir archivos existentes (comparando rutas resueltas)
-            if new_path.exists() and new_path.resolve() != file.resolve():
+            try:
+                same_path = new_path.exists() and new_path.resolve() == file.resolve()
+            except OSError:
+                same_path = False
+
+            if not args.overwrite and new_path.exists() and not same_path:
+                # Con la logica de prefijos no deberia ocurrir, pero queda como red de seguridad.
                 print(f"  [SKIP] Colisión de nombres: {file.name} -> {new_name}")
                 file_records.append({"original": file.name, "nuevo": new_name, "num": f"{counter:03d}", "renamed": False})
                 counter += 1
@@ -113,7 +156,10 @@ def main():
                 print(f"  [DRY] {file.name} -> {new_name}")
             else:
                 try:
-                    file.rename(new_path)
+                    if args.overwrite and not same_path:
+                        file.replace(new_path)
+                    else:
+                        file.rename(new_path)
                     print(f"  [OK] {file.name} -> {new_name}")
                 except PermissionError:
                     print(f"  [ERROR] Permiso denegado al renombrar: {file.name}")
@@ -125,6 +171,11 @@ def main():
                     file_records.append({"original": file.name, "nuevo": new_name, "num": f"{counter:03d}", "renamed": False})
                     counter += 1
                     continue
+
+            # Renombrado correcto (o simulado): libera prefijo antiguo y reserva el nuevo.
+            if source_prefix is not None:
+                claimed_prefixes.discard(source_prefix)
+            claimed_prefixes.add(counter)
 
             file_records.append({"original": file.name, "nuevo": new_name, "num": f"{counter:03d}", "renamed": True})
             counter += 1
